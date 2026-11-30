@@ -1,0 +1,883 @@
+<!DOCTYPE html>
+<html lang="pl" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>System zarządzania turniejem</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        tekken: {
+                            bg: '#0a0a0f',
+                            card: '#12121a',
+                            cardBorder: '#232333',
+                            red: '#e6002e',
+                            cyan: '#00f0ff',
+                            gold: '#ffd700',
+                            darkBlue: '#0d1117'
+                        }
+                    },
+                    fontFamily: {
+                        teko: ['Teko', 'sans-serif'],
+                        rajdhani: ['Rajdhani', 'sans-serif']
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- Google Fonts & Lucide Icons -->
+    <link href="https://fonts.googleapis.com/css2?family=Teko:wght@400;600;700&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Firebase SDKs -->
+    <!-- Firebase compat SDK: zachowuje dotychczasowe API nazwane; App Check wymaga nowszego SDK. -->
+    <script src="https://www.gstatic.com/firebasejs/13.4.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/13.4.0/firebase-app-check-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/13.4.0/firebase-database-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/13.4.0/firebase-auth-compat.js"></script>
+    <!-- Canvas Confetti -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+
+    <link rel="stylesheet" href="css/app.css">
+</head>
+<body class="flex flex-col min-h-screen">
+
+    <!-- Toast Notifications Container -->
+    <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- MAIN HEADER BAR -->
+    <header id="mainBrandHeader" class="bg-tekken-card border-b border-tekken-cardBorder sticky top-0 z-40 shadow-2xl">
+        <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap justify-between items-center gap-4">
+            <!-- Brand / Logo -->
+            <div id="mainBrandingBlock" class="flex items-center gap-3">
+                <div id="brandRomanNumeral" class="w-10 h-10 bg-tekken-red flex items-center justify-center font-teko text-xl font-bold text-white shadow-neon-red rounded">
+                    SYS
+                </div>
+                <div>
+                    <h1 class="font-teko text-2xl md:text-3xl font-bold uppercase tracking-wider text-white leading-none">
+                        <span id="brandTitlePrefix">System zarządzania</span> <span id="brandTitleAccent" class="text-tekken-red">turniejem</span>
+                    </h1>
+                    <p id="brandSubtitle" class="text-[11px] text-tekken-gold font-rajdhani font-bold uppercase tracking-widest">
+                        PLATFORMA TURNIEJOWA
+                    </p>
+                </div>
+            </div>
+
+            <!-- Role Selector & Actions -->
+            <div id="mainHeaderActions" class="flex items-center gap-3">
+                <!-- Cloud Sync Status Badge -->
+                <div id="cloudStatusBadge" class="text-[10px] font-bold px-2 py-1 rounded bg-gray-800 text-gray-400 border border-gray-700 flex items-center gap-1">
+                    <i data-lucide="cloud-off" class="w-3 h-3"></i> Łączenie z chmurą...
+                </div>
+
+                <!-- Role Switcher Buttons -->
+                <div class="bg-tekken-bg border border-tekken-cardBorder p-1 rounded-lg flex gap-1">
+                    <button id="btn-role-player" onclick="setAppRole('player')" class="px-3 py-1.5 rounded text-xs font-rajdhani font-bold uppercase transition text-white bg-tekken-red flex items-center gap-1.5">
+                        <i data-lucide="user" class="w-3.5 h-3.5"></i> Panel Gracza
+                    </button>
+                    <button id="btn-role-org" onclick="setAppRole('organizer')" class="px-3 py-1.5 rounded text-xs font-rajdhani font-bold uppercase transition text-gray-400 hover:text-white flex items-center gap-1.5">
+                        <i data-lucide="shield-alert" class="w-3.5 h-3.5"></i> Organizator
+                    </button>
+                </div>
+
+                <!-- Dropdown Actions Menu -->
+                <div class="relative">
+                    <button onclick="toggleActionMenu(event)" class="p-2 bg-tekken-bg border border-tekken-cardBorder hover:border-tekken-cyan rounded-lg text-gray-300 transition">
+                        <i data-lucide="more-vertical" class="w-4 h-4"></i>
+                    </button>
+                    <div id="actionDropdownMenu" class="hidden absolute right-0 mt-2 w-56 bg-tekken-card border border-tekken-cardBorder rounded-xl shadow-2xl z-50 py-2 space-y-1">
+                        <button id="btnOpenLiveWindow" onclick="openLiveWindow()" class="hidden w-full text-left px-4 py-2 text-xs font-bold text-tekken-cyan hover:bg-tekken-bg flex items-center gap-2">
+                            <i data-lucide="tv" class="w-4 h-4"></i> Otwórz Ekran TV (Zewnętrzne Okno)
+                        </button>
+                        <div id="adminHeaderActions" class="hidden space-y-1">
+                            <div class="border-t border-tekken-cardBorder my-1"></div>
+                            <button onclick="exportToCSV()" class="w-full text-left px-4 py-2 text-xs font-bold text-emerald-400 hover:bg-tekken-bg flex items-center gap-2">
+                                <i data-lucide="file-spreadsheet" class="w-4 h-4"></i> Eksportuj Raport (CSV/Excel)
+                            </button>
+                            <button onclick="exportData()" class="w-full text-left px-4 py-2 text-xs font-bold text-gray-300 hover:bg-tekken-bg flex items-center gap-2">
+                                <i data-lucide="download" class="w-4 h-4"></i> Eksport Bazy (JSON)
+                            </button>
+                            <label class="w-full text-left px-4 py-2 text-xs font-bold text-gray-300 hover:bg-tekken-bg flex items-center gap-2 cursor-pointer">
+                                <i data-lucide="upload" class="w-4 h-4"></i> Import Bazy (JSON)
+                                <input type="file" onchange="importData(event)" accept=".json" class="hidden">
+                            </label>
+                            <button onclick="resetTournament()" class="w-full text-left px-4 py-2 text-xs font-bold text-rose-500 hover:bg-tekken-bg flex items-center gap-2">
+                                <i data-lucide="rotate-ccw" class="w-4 h-4"></i> Resetuj Turniej
+                            </button>
+                            <div class="border-t border-tekken-cardBorder my-1"></div>
+                            <button onclick="logoutAdmin()" class="w-full text-left px-4 py-2 text-xs font-bold text-gray-400 hover:bg-tekken-bg flex items-center gap-2">
+                                <i data-lucide="log-out" class="w-4 h-4"></i> Wyloguj Admina
+                            </button>
+                        </div>
+                        <div id="playerAuthHeaderInfo" class="hidden px-4 py-1">
+                            <button onclick="logoutPlayer()" class="w-full text-left text-xs font-bold text-rose-400 hover:underline flex items-center gap-2">
+                                <i data-lucide="log-out" class="w-4 h-4"></i> Wyloguj Konto Gracza
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- CONTENT WRAPPER -->
+    <main class="max-w-7xl mx-auto px-4 py-6 flex-grow w-full">
+
+        <!-- ==================== PLAYER VIEW PANEL ==================== -->
+        <div id="mainPlayerArea" class="space-y-6">
+            <!-- Player Auth Box -->
+            <div id="playerAuthSection" class="max-w-md mx-auto bg-tekken-card border border-tekken-cardBorder rounded-xl p-6 shadow-2xl space-y-6">
+                <div class="flex border-b border-tekken-cardBorder">
+                    <button id="btn-auth-login" onclick="setAuthTab('login')" class="w-1/2 py-2 font-rajdhani font-bold text-sm uppercase text-tekken-red border-b-2 border-tekken-red">
+                        Logowanie Gracza
+                    </button>
+                    <button id="btn-auth-reg" onclick="setAuthTab('register')" class="w-1/2 py-2 font-rajdhani font-bold text-sm uppercase text-gray-400 hover:text-white">
+                        Rejestracja na Turniej
+                    </button>
+                </div>
+
+                <!-- Form Login -->
+                <form id="formLogin" onsubmit="handlePlayerLogin(event)" class="space-y-4">
+                    <div>
+                        <label class="block text-xs font-bold text-gray-400 uppercase mb-1">Login / Nick Gracza</label>
+                        <input type="text" id="loginUsername" required maxlength="15" autocomplete="off" class="w-full bg-tekken-bg border border-tekken-cardBorder rounded px-3 py-2 text-sm text-white focus:outline-none focus:border-tekken-cyan">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-gray-400 uppercase mb-1">Hasło</label>
+                        <input type="password" id="loginPassword" required autocomplete="off" class="w-full bg-tekken-bg border border-tekken-cardBorder rounded px-3 py-2 text-sm text-white focus:outline-none focus:border-tekken-cyan">
+                    </div>
+                    <button type="submit" class="w-full py-2.5 tekken-btn-red rounded text-xs font-rajdhani font-bold uppercase tracking-wider text-white shadow-neon-red">
+                        Zaloguj się
+                    </button>
+                </form>
+
+                <!-- Form Register -->
+                <form id="formRegister" onsubmit="handlePlayerRegister(event)" class="hidden space-y-4">
+                    <div id="registrationLockedNotice" class="hidden text-center text-xs font-bold text-rose-400 bg-rose-950/40 p-3 rounded border border-rose-800">
+                        🚫 Rejestracja została zamknięta! Turniej jest w trakcie trwania.
+                    </div>
+
+                    <div id="registerFields" class="space-y-4">
+                        <div>
+                            <label class="block text-xs font-bold text-gray-400 uppercase mb-1">Login Gracza (max 15 znaków)</label>
+                            <input type="text" id="regLogin" required maxlength="15" autocomplete="off" class="w-full bg-tekken-bg border border-tekken-cardBorder rounded px-3 py-2 text-sm text-white focus:outline-none focus:border-tekken-cyan">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-gray-400 uppercase mb-1">Nick na Drabince (max 15 znaków)</label>
+                            <input type="text" id="regName" required maxlength="15" autocomplete="off" class="w-full bg-tekken-bg border border-tekken-cardBorder rounded px-3 py-2 text-sm text-white focus:outline-none focus:border-tekken-cyan">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-gray-400 uppercase mb-1">Hasło</label>
+                            <input type="password" id="regPassword" required autocomplete="off" class="w-full bg-tekken-bg border border-tekken-cardBorder rounded px-3 py-2 text-sm text-white focus:outline-none focus:border-tekken-cyan">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-gray-400 uppercase mb-1">Czy to Twój pierwszy turniej?</label>
+                            <select id="regFirstTime" class="w-full bg-tekken-bg border border-tekken-cardBorder rounded px-3 py-2 text-sm text-white focus:outline-none">
+                                <option value="yes">Tak (Debiutant)</option>
+                                <option value="no">Nie (Doświadczony gracz)</option>
+                            </select>
+                        </div>
+                        <button type="submit" class="w-full py-2.5 tekken-btn-cyan rounded text-xs font-rajdhani font-bold uppercase tracking-wider text-black shadow-neon-cyan">
+                            Zarejestruj się na Turniej
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- Player Dashboard -->
+            <div id="playerDashboardSection" class="hidden space-y-6">
+                <!-- Welcome Bar & Change Password Drawer Toggle -->
+                <div class="bg-tekken-card border border-tekken-cardBorder rounded-xl p-4 flex flex-wrap justify-between items-center gap-4 shadow-xl">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 bg-tekken-cyan/20 border border-tekken-cyan rounded-full flex items-center justify-center text-tekken-cyan font-bold">
+                            <i data-lucide="user" class="w-5 h-5"></i>
+                        </div>
+                        <div>
+                            <span class="text-xs text-gray-400 font-bold uppercase">Zalogowany Gracz:</span>
+                            <h2 id="loggedPlayerNickname" class="font-teko text-3xl text-white font-bold leading-none"></h2>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button onclick="logoutPlayer()" class="px-3 py-1.5 bg-gray-800 hover:bg-gray-700 text-gray-300 text-xs font-bold uppercase rounded transition">
+                            Wyloguj
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Wiadomości od organizatora -->
+                <div id="playerAnnouncements" class="bg-tekken-card border border-tekken-gold/40 rounded-xl p-5 shadow-xl space-y-3">
+                    <div class="flex items-center gap-2 border-b border-tekken-cardBorder pb-2">
+                        <i data-lucide="mail" class="w-5 h-5 text-tekken-gold"></i>
+                        <h3 class="font-teko text-2xl text-tekken-gold uppercase">Wiadomości od organizatora</h3>
+                    </div>
+                    <div id="playerMessagesList" class="space-y-2"></div>
+                </div>
+
+                <!-- Formularz Zmiany Hasła Gracza -->
+                <div id="playerChangePasswordBox" class="hidden bg-tekken-card border border-tekken-cyan rounded-xl p-5 space-y-4 shadow-xl max-w-md">
+                    <h4 class="font-teko text-2xl text-tekken-cyan uppercase tracking-wider border-b border-tekken-cardBorder pb-1 flex items-center gap-2">
+                        <i data-lucide="lock" class="w-5 h-5"></i> Zmiana Hasła Konta
+                    </h4>
+                    <form onsubmit="handlePlayerPasswordChange(event)" class="space-y-3">
+                        <div>
+                            <label class="block text-xs font-bold text-gray-400 uppercase mb-1">Obecne Hasło</label>
+                            <input type="password" id="playerOldPass" required class="w-full bg-tekken-bg border border-tekken-cardBorder rounded px-3 py-2 text-xs text-white">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-gray-400 uppercase mb-1">Nowe Hasło</label>
+                            <input type="password" id="playerNewPass" required class="w-full bg-tekken-bg border border-tekken-cardBorder rounded px-3 py-2 text-xs text-white">
+                        </div>
+                        <div class="flex gap-2">
+                            <button type="submit" class="w-1/2 py-2 tekken-btn-cyan text-black font-bold text-xs uppercase rounded">Zapisz Nowe Hasło</button>
+                            <button type="button" onclick="togglePlayerPasswordForm()" class="w-1/2 py-2 bg-gray-800 text-gray-300 font-bold text-xs uppercase rounded">Anuluj</button>
+                        </div>
+                    </form>
+                </div>
+
+                <!-- Status Notice -->
+                <div id="playerPendingNotice" class="hidden bg-amber-950/40 border border-amber-500 rounded-xl p-6 text-center space-y-2">
+                    <i data-lucide="clock" class="w-10 h-10 text-amber-400 mx-auto"></i>
+                    <h3 class="font-teko text-2xl text-amber-300 uppercase">Oczekiwanie na zatwierdzenie</h3>
+                    <p class="text-xs text-amber-200/80 max-w-md mx-auto font-rajdhani">
+                        Twoje zgłoszenie zostało zarejestrowane. Organizator musi zatwierdzić Twoje uczestnictwo w panelu przed rozpoczęciem fazy grupowej.
+                    </p>
+                </div>
+
+                <!-- Active Dashboard -->
+                <div id="playerActiveDashboard" class="space-y-6">
+                    <div id="playerEliminatedSection" class="hidden space-y-4">
+                        <div id="playerCongratulationsHeader" class="text-center space-y-2"></div>
+                        <div class="bg-tekken-card border border-tekken-gold/40 rounded-xl p-6 max-w-xl mx-auto shadow-2xl space-y-4">
+                            <h3 class="font-teko text-2xl text-tekken-gold uppercase text-center border-b border-tekken-cardBorder pb-2">
+                                📝 Ankieta Satysfakcji Uczestnika
+                            </h3>
+                            <form id="surveyForm" onsubmit="submitPlayerSurvey(event)" class="space-y-4">
+                                <div>
+                                    <label class="block text-xs font-bold text-gray-300 uppercase mb-2">Ocena organizacji turnieju (1-10):</label>
+                                    <div id="ratingOrgPills" class="flex flex-wrap gap-1 justify-center"></div>
+                                    <input type="hidden" id="surveyRatingOrg" value="10">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-bold text-gray-300 uppercase mb-2">Ocena działania aplikacji (1-10):</label>
+                                    <div id="ratingAppPills" class="flex flex-wrap gap-1 justify-center"></div>
+                                    <input type="hidden" id="surveyRatingApp" value="10">
+                                </div>
+                                <button type="submit" class="w-full py-2 tekken-btn-gold rounded text-xs font-bold uppercase shadow-neon-gold">
+                                    Wyślij Opinię
+                                </button>
+                            </form>
+                            <div id="surveyThanksMsg" class="hidden text-center text-xs font-bold text-emerald-400 bg-emerald-950/40 p-3 rounded border border-emerald-800">
+                                ✓ Dziękujemy za oddanie głosu w ankiecie!
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Instructions Banner for Match Result Submission -->
+                    <div id="playerInstructionsPanel" class="bg-gradient-to-r from-tekken-card to-tekken-darkBlue border border-tekken-cyan/40 rounded-xl p-5 shadow-xl space-y-2">
+                        <h4 class="font-teko text-2xl text-tekken-cyan uppercase tracking-wider flex items-center gap-2">
+                            <i data-lucide="help-circle" class="w-5 h-5"></i> Instrukcja Wprowadzania Wyników Meczów
+                        </h4>
+                        <ol class="list-decimal list-inside text-xs text-gray-300 space-y-1 font-rajdhani">
+                            <li>Znajdź swój mecz na poniższej liście i kliknij <strong>„Wprowadź Wynik”</strong>.</li>
+                            <li>Formaty: W fazie grupowej obaj gracze rozgrywają pojedynki <strong>FT4 (First to 4 wins)</strong>. Jedna osoba musi mieć dokładnie 4 punkty, druga od 0 do 3.</li>
+                            <li>Wybierz postać, którą grałeś(aś), i zapisz zgłoszenie. Jeżeli obowiązuje zasada unikalnych postaci, wybrana postać nie będzie dostępna w kolejnych meczach.</li>
+                            <li>Obaj uczestnicy wprowadzają wynik z telefonu. Gdy Wasze zgłoszenia są zgodne, status meczu zmienia się na <strong class="text-emerald-400">zielony</strong>, a wynik zostaje automatycznie zatwierdzony.</li>
+                        </ol>
+                    </div>
+
+                    <!-- Character Pool Overview Card -->
+                    <div id="playerCharacterPoolPanel" class="bg-tekken-card border border-tekken-cardBorder rounded-xl p-5 shadow-xl space-y-3">
+                        <div class="flex justify-between items-center border-b border-tekken-cardBorder pb-2">
+                            <h3 class="font-teko text-2xl text-tekken-cyan uppercase tracking-wider flex items-center gap-2">
+                                <i data-lucide="shield" class="w-5 h-5"></i> Pula Postaci <span id="charRuleNoticeLabel" class="text-xs text-tekken-gold font-bold"></span>
+                            </h3>
+                            <span class="text-xs text-gray-400 font-bold">Dostępne: <span id="playerAvailCharsCount" class="text-emerald-400">0</span> / <span id="playerTotalCharsCount">0</span></span>
+                        </div>
+                        <div id="playerCharacterPoolGrid" class="flex flex-wrap gap-1.5"></div>
+                    </div>
+
+                    <!-- Player Matches & Table Section -->
+                    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                        <div class="lg:col-span-2 space-y-4">
+                            <h3 class="font-teko text-2xl text-white uppercase tracking-wider border-b border-tekken-cardBorder pb-2 flex items-center gap-2">
+                                <i data-lucide="swords" class="w-5 h-5 text-tekken-red"></i> Twoje Nadchodzące i Rozegrane Mecze
+                            </h3>
+                            <div id="playerMatchesList" class="space-y-3"></div>
+                        </div>
+
+                        <!-- Right Column: Player's Group Table & Small 3rd Place Table -->
+                        <div class="space-y-6">
+                            <div class="space-y-3">
+                                <h3 class="font-teko text-2xl text-white uppercase tracking-wider border-b border-tekken-cardBorder pb-2 flex items-center justify-between">
+                                    <span class="flex items-center gap-2"><i data-lucide="trophy" class="w-5 h-5 text-tekken-gold"></i> Tabela Twojej Grupy</span>
+                                    <span id="playerGroupNameHeader" class="text-xs font-rajdhani text-tekken-cyan font-bold"></span>
+                                </h3>
+                                <div id="playerGroupTableContainer" class="bg-tekken-card border border-tekken-cardBorder rounded-xl p-4 shadow-xl"></div>
+                            </div>
+
+                            <!-- Small 3rd Place Table Container for Player Panel -->
+                            <div id="playerThirdPlaceContainer" class="hidden bg-tekken-card border border-tekken-gold/40 rounded-xl p-4 shadow-xl space-y-3">
+                                <details>
+                                    <summary class="font-teko text-xl text-tekken-gold uppercase border-b border-tekken-cardBorder pb-1 flex items-center gap-2 cursor-pointer select-none">
+                                        <i data-lucide="award" class="w-4 h-4"></i> Zbiorcza Tabela 3. Miejsc (rozwiń)
+                                    </summary>
+                                    <div id="playerThirdPlaceTableBody" class="overflow-x-auto pt-3"></div>
+                                </details>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Podgląd wybranej grupy i fazy pucharowej w Panelu Gracza -->
+                    <div class="space-y-6 pt-4 border-t border-tekken-cardBorder">
+                        <div class="flex flex-col md:flex-row md:items-end justify-between gap-3">
+                            <div>
+                                <h3 class="font-teko text-3xl text-white uppercase tracking-wider flex items-center gap-2">
+                                    <i data-lucide="eye" class="w-6 h-6 text-tekken-cyan"></i> Podgląd Grup i Drabinki
+                                </h3>
+
+                            </div>
+                            <div class="min-w-[190px]">
+                                <label for="playerGroupSelect" class="block text-[10px] text-gray-400 font-bold uppercase mb-1">Wyświetlana grupa</label>
+                                <select id="playerGroupSelect" onchange="setSelectedPlayerGroup(this.value)" class="w-full bg-tekken-bg border border-tekken-cyan/40 rounded-lg px-3 py-2 text-sm text-white font-bold focus:outline-none focus:border-tekken-cyan">
+                                    <option value="">Brak grup</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="space-y-5">
+                            <div id="playerAllGroupsContainer" class="grid grid-cols-1 gap-6"></div>
+                            <div id="playerSelectedGroupMatches" class="space-y-4"></div>
+                        </div>
+
+                        <div id="playerBracketSection" class="space-y-4 pt-4">
+                            <div class="flex items-center justify-between gap-3 border-b border-tekken-cardBorder pb-2">
+                                <h4 class="font-teko text-2xl text-tekken-red uppercase">Drabinka Pucharowa</h4>
+
+                            </div>
+                            <div id="playerKnockoutBracketContainer" class="flex flex-col lg:flex-row gap-6 overflow-x-auto pb-4"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== ORGANIZER VIEW PANEL ==================== -->
+        <div id="mainOrganizerArea" class="hidden space-y-6">
+
+            <!-- Organizer Nav Tabs -->
+            <div id="navTabsOrg" class="flex border-b border-tekken-cardBorder gap-2 flex-wrap">
+                <button id="tab-setup" onclick="switchTab('setup')" class="px-4 py-2 font-teko text-xl uppercase text-white bg-tekken-red rounded-t-lg transition">
+                    Uczestnicy & Konfiguracja
+                </button>
+                <button id="tab-groups" onclick="switchTab('groups')" class="px-4 py-2 font-teko text-xl uppercase text-gray-400 hover:text-white rounded-t-lg transition">
+                    Faza Grupowa & Baraże
+                </button>
+                <button id="tab-knockout" onclick="switchTab('knockout')" class="px-4 py-2 font-teko text-xl uppercase text-gray-400 hover:text-white rounded-t-lg transition">
+                    Faza Pucharowa (Drabinka)
+                </button>
+                <button id="tab-live" onclick="switchTab('live')" class="px-4 py-2 font-teko text-xl uppercase text-tekken-cyan hover:text-white rounded-t-lg transition flex items-center gap-1.5">
+                    <i data-lucide="tv" class="w-4 h-4"></i> Prezentacja Na Żywo
+                </button>
+            </div>
+
+            <!-- TAB 1: SETUP & PARTICIPANTS -->
+            <div id="sec-setup" class="space-y-6">
+                <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
+                    <section class="bg-tekken-card border border-tekken-cardBorder rounded-xl p-5 shadow-xl space-y-3">
+                        <h3 class="font-teko text-2xl text-tekken-cyan uppercase flex items-center gap-2"><i data-lucide="type" class="w-5 h-5"></i> Edycja nagłówka turnieju</h3>
+                        <form onsubmit="saveBranding(event)" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <label class="text-xs text-gray-400 font-bold uppercase">Cyfra rzymska w czerwonym polu
+                                <input id="brandingRoman" maxlength="8" class="mt-1 w-full bg-tekken-bg border border-tekken-cardBorder rounded px-3 py-2 text-sm text-white" value="XIII">
+                            </label>
+                            <label class="text-xs text-gray-400 font-bold uppercase">Tytuł turnieju
+                                <input id="brandingTitle" maxlength="70" class="mt-1 w-full bg-tekken-bg border border-tekken-cardBorder rounded px-3 py-2 text-sm text-white" value="Turniej">
+                            </label>
+                            <label class="text-xs text-gray-400 font-bold uppercase">Czerwony fragment tytułu
+                                <input id="brandingAccent" maxlength="70" class="mt-1 w-full bg-tekken-bg border border-tekken-cardBorder rounded px-3 py-2 text-sm text-white" value="w Tekken 7">
+                            </label>
+                            <label class="text-xs text-gray-400 font-bold uppercase">Podtytuł / organizator / miejsce
+                                <input id="brandingSubtitle" maxlength="160" class="mt-1 w-full bg-tekken-bg border border-tekken-cardBorder rounded px-3 py-2 text-sm text-white" value="by Michał „Majsik” Długaszewski | Pub Salonik 28.11.2026r.">
+                            </label>
+                            <div class="sm:col-span-2 flex flex-wrap items-center justify-between gap-2 border-t border-tekken-cardBorder pt-3">
+                                <div class="flex flex-wrap gap-2">
+                                    <button type="button" onclick="setBrandingMode('system')" class="px-3 py-2 bg-gray-800 border border-gray-600 hover:border-tekken-cyan rounded text-[10px] font-bold uppercase text-gray-200">System zarządzania</button>
+                                    <button id="btnBrandingEventMode" type="button" onclick="setBrandingMode('event')" class="px-3 py-2 bg-gray-800 border border-tekken-gold/50 hover:border-tekken-gold rounded text-[10px] font-bold uppercase text-tekken-gold">Aktualny turniej</button>
+                                </div>
+                                <button type="submit" class="px-5 py-2 tekken-btn-cyan rounded text-xs font-bold uppercase text-black">Zapisz nagłówek</button>
+                            </div>
+                        </form>
+                    </section>
+                    <section class="bg-tekken-card border border-tekken-gold/40 rounded-xl p-5 shadow-xl space-y-3">
+                        <h3 class="font-teko text-2xl text-tekken-gold uppercase flex items-center gap-2"><i data-lucide="send" class="w-5 h-5"></i> Wiadomość do graczy</h3>
+                        <form onsubmit="sendPlayerMessage(event)" class="space-y-3">
+                            <textarea id="organizerMessageInput" rows="3" maxlength="1000" required placeholder="Wpisz wiadomość, która pojawi się w panelach graczy..." class="w-full bg-tekken-bg border border-tekken-cardBorder rounded px-3 py-2 text-sm text-white"></textarea>
+                            <div class="flex justify-between items-center gap-3"><span class="text-[10px] text-gray-500">Wiadomość zostanie wysłana do wszystkich kont graczy.</span><button type="submit" class="px-5 py-2 tekken-btn-gold rounded text-xs font-bold uppercase">Wyślij wiadomość</button></div>
+                        </form>
+                        <div id="organizerMessagesList" class="space-y-2 border-t border-tekken-cardBorder pt-3"></div>
+                    </section>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-4">
+                    <div class="bg-tekken-card border border-tekken-cardBorder rounded-xl p-4 space-y-2 shadow-lg">
+                        <label class="block text-xs font-bold text-gray-400 uppercase">Liczba Grup (Ręcznie / Auto)</label>
+                        <select id="customGroupCountSelect" onchange="setCustomGroupCount(this.value)" class="w-full bg-tekken-bg border border-tekken-cardBorder rounded px-3 py-1.5 text-xs font-bold text-white focus:outline-none focus:border-tekken-cyan">
+                            <option value="0">Auto (wg pojemności)</option>
+                            <option value="2">2 Grupy</option>
+                            <option value="3">3 Grupy</option>
+                            <option value="4">4 Grupy</option>
+                            <option value="5">5 Grup</option>
+                            <option value="6">6 Grup</option>
+                            <option value="7">7 Grup</option>
+                            <option value="8">8 Grup</option>
+                        </select>
+                        <p class="text-[10px] text-gray-500">Wyliczona liczba grup: <span id="calcGroupsCount" class="text-tekken-gold font-bold">0</span></p>
+                    </div>
+
+                    <div class="bg-tekken-card border border-tekken-cardBorder rounded-xl p-4 space-y-2 shadow-lg">
+                        <label class="block text-xs font-bold text-gray-400 uppercase">Pojemność Grup (Domyślnie)</label>
+                        <div class="flex items-center gap-2">
+                            <input type="number" id="groupCapacityInput" min="2" max="16" value="4" onchange="setGroupCapacity(this.value)" class="w-full bg-tekken-bg border border-tekken-cardBorder rounded px-3 py-1.5 text-sm font-bold text-white focus:outline-none focus:border-tekken-cyan">
+                        </div>
+                        <p class="text-[10px] text-gray-500">Obsada Pucharowa (Potęga 2): <span id="calcBracketCapacity" class="text-tekken-cyan font-bold">8</span></p>
+                    </div>
+
+                    <div class="bg-tekken-card border border-tekken-cardBorder rounded-xl p-4 space-y-2 shadow-lg">
+                        <label class="block text-xs font-bold text-gray-400 uppercase">Tabela 3. Miejsc (Awans z 3. Miejsc)</label>
+                        <div class="bg-tekken-bg border border-tekken-cardBorder p-1 rounded flex">
+                            <button id="btn-3rd-on" onclick="setEnableThirdPlace(true)" class="px-3 py-1.5 rounded text-xs font-rajdhani font-bold uppercase transition text-black bg-tekken-gold w-1/2 shadow-neon-gold">
+                                Włączony
+                            </button>
+                            <button id="btn-3rd-off" onclick="setEnableThirdPlace(false)" class="px-3 py-1.5 rounded text-xs font-rajdhani font-bold uppercase transition text-gray-400 hover:text-white w-1/2">
+                                Wyłączony
+                            </button>
+                        </div>
+                        <p class="text-[10px] text-gray-500">Awansują z 3. miejsc: <span id="calcThirdPlaceAdvCount" class="text-tekken-gold font-bold">0 osób</span></p>
+                    </div>
+
+                    
+
+                    <div class="bg-tekken-card border border-tekken-cardBorder rounded-xl p-4 space-y-2 shadow-lg">
+                        <label class="block text-xs font-bold text-gray-400 uppercase">Drabinka w Panelu Gracza</label>
+                        <div class="bg-tekken-bg border border-tekken-cardBorder p-1 rounded flex">
+                            <button id="btn-player-bracket-on" onclick="setPlayerBracketVisibility(true)" class="px-3 py-1.5 rounded text-xs font-rajdhani font-bold uppercase transition text-white bg-tekken-cyan w-1/2">
+                                Widoczna
+                            </button>
+                            <button id="btn-player-bracket-off" onclick="setPlayerBracketVisibility(false)" class="px-3 py-1.5 rounded text-xs font-rajdhani font-bold uppercase transition text-gray-400 hover:text-white w-1/2">
+                                Ukryta
+                            </button>
+                        </div>
+                        <p class="text-[10px] text-gray-500">Organizator może tymczasowo ukryć podgląd drabinki przed graczami.</p>
+                    </div>
+                </div>
+
+                <!-- Add Player Form -->
+                <div class="bg-tekken-card border border-tekken-cardBorder rounded-xl p-5 shadow-xl space-y-4">
+                    <h3 class="font-teko text-2xl text-tekken-cyan uppercase tracking-wider flex items-center gap-2">
+                        <i data-lucide="user-plus" class="w-5 h-5"></i> Dodaj Uczestnika Ręcznie (Panel Organizatora)
+                    </h3>
+                    <form onsubmit="addPlayerManually(event)" class="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+                        <div class="sm:col-span-2">
+                            <label class="block text-xs font-bold text-gray-400 uppercase mb-1">Nick / Login Gracza (max 15 znaków)</label>
+                            <input type="text" id="playerNameInput" required maxlength="15" class="w-full bg-tekken-bg border border-tekken-cardBorder rounded px-3 py-2 text-sm text-white focus:outline-none focus:border-tekken-cyan">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-gray-400 uppercase mb-1">Ranga / Seed (0 = Debiut)</label>
+                            <input type="number" id="playerRankInput" min="0" value="0" class="w-full bg-tekken-bg border border-tekken-cardBorder rounded px-3 py-2 text-sm text-white font-bold focus:outline-none">
+                        </div>
+                        <div>
+                            <button type="submit" class="w-full py-2 tekken-btn-red rounded text-xs font-rajdhani font-bold uppercase text-white shadow-neon-red">
+                                Dodaj Gracza
+                            </button>
+                        </div>
+                    </form>
+                    <p class="text-[11px] text-gray-400 italic">* Uwaga: Przy ręcznym dodawaniu gracza, jego Login oraz Nick będą identyczne, a domyślne hasło zostanie ustawione na: <strong>123</strong>.</p>
+                </div>
+
+                <!-- Quick Test Player Generator -->
+                <div class="bg-tekken-card border border-tekken-cardBorder rounded-xl p-4 shadow-lg flex flex-wrap items-center justify-between gap-3">
+                    <div class="flex items-center gap-2">
+                        <i data-lucide="zap" class="w-5 h-5 text-tekken-gold"></i>
+                        <span class="text-xs font-bold text-gray-300 uppercase">Szybki generator graczy testowych:</span>
+                        <input type="number" id="quickCount" min="2" max="64" value="8" class="w-16 bg-tekken-bg border border-tekken-cardBorder rounded px-2 py-1 text-xs text-white text-center font-bold">
+                    </div>
+                    <button onclick="generateQuickPlayers()" class="px-4 py-1.5 bg-gray-800 hover:bg-gray-700 border border-gray-600 rounded text-xs font-bold uppercase text-gray-200">
+                        Wygeneruj Graczy Testowych
+                    </button>
+                </div>
+
+                <!-- Pending Registrations Box -->
+                <div class="bg-tekken-card border border-tekken-gold/40 rounded-xl p-5 shadow-xl space-y-4">
+                    <div class="flex justify-between items-center border-b border-tekken-cardBorder pb-2">
+                        <h3 class="font-teko text-2xl text-tekken-gold uppercase tracking-wider flex items-center gap-2">
+                            <i data-lucide="clock" class="w-5 h-5"></i> Rejestracje Oczekujące na Zatwierdzenie (<span id="pendingCount">0</span>)
+                        </h3>
+                        <button onclick="approveAllPendingPlayers()" class="px-3 py-1 bg-emerald-700 hover:bg-emerald-600 rounded text-xs font-bold uppercase text-white">
+                            Zatwierdź Wszystkich
+                        </button>
+                    </div>
+                    <div id="pendingPlayersList" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+                </div>
+
+                <!-- Approved Players List Section -->
+                <div class="bg-tekken-card border border-tekken-cardBorder rounded-xl p-5 shadow-xl space-y-4">
+                    <div class="flex justify-between items-center border-b border-tekken-cardBorder pb-2">
+                        <h3 class="font-teko text-2xl text-white uppercase tracking-wider flex items-center gap-2">
+                            <i data-lucide="users" class="w-5 h-5 text-tekken-cyan"></i> Zatwierdzeni Uczestnicy Turnieju (<span id="playersCount">0</span>)
+                        </h3>
+                        <button onclick="confirmAndGenerateGroups()" class="px-4 py-2 tekken-btn-cyan rounded text-xs font-rajdhani font-bold uppercase text-black shadow-neon-cyan">
+                            Zatwierdź Uczestników & Generuj Grupy
+                        </button>
+                    </div>
+
+                    <div id="playersList" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 pt-3"></div>
+                </div>
+
+                <!-- Survey Analytics Box -->
+                <div class="bg-tekken-card border border-tekken-cardBorder rounded-xl p-5 shadow-xl space-y-4">
+                    <h3 class="font-teko text-2xl text-tekken-cyan uppercase tracking-wider flex items-center gap-2">
+                        <i data-lucide="bar-chart-2" class="w-5 h-5"></i> Podsumowanie Ankiet Uczestników
+                    </h3>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-center">
+                        <div class="bg-tekken-bg border border-tekken-cardBorder p-4 rounded-lg">
+                            <span class="text-xs font-bold text-gray-400 block uppercase">Średnia Ocena Organizacji</span>
+                            <span id="avgOrgRatingText" class="font-teko text-4xl text-tekken-gold font-bold">0.0 / 10</span>
+                        </div>
+                        <div class="bg-tekken-bg border border-tekken-cardBorder p-4 rounded-lg">
+                            <span class="text-xs font-bold text-gray-400 block uppercase">Średnia Ocena Aplikacji</span>
+                            <span id="avgAppRatingText" class="font-teko text-4xl text-tekken-cyan font-bold">0.0 / 10</span>
+                        </div>
+                        <div class="bg-tekken-bg border border-tekken-cardBorder p-4 rounded-lg">
+                            <span class="text-xs font-bold text-gray-400 block uppercase">Łączna Liczba Głosów</span>
+                            <span id="totalSurveyVotesText" class="font-teko text-4xl text-white font-bold">0</span>
+                        </div>
+                    </div>
+                </div>
+
+
+            </div>
+
+            <!-- TAB 2: GROUP STAGE & PLAYOFFS -->
+            <div id="sec-groups" class="hidden space-y-6">
+                <div class="flex flex-wrap justify-between items-center gap-4">
+                    <h2 class="font-teko text-3xl text-white uppercase tracking-wider">Faza Grupowa & Mecze Barażowe</h2>
+                    <div class="flex gap-2">
+                        <button onclick="simulateGroupScores()" class="px-3 py-1.5 bg-gray-800 hover:bg-gray-700 border border-gray-600 rounded text-xs font-bold uppercase text-gray-300">
+                            Automatyczne Wyniki Grup (Symulacja)
+                        </button>
+                        <button onclick="advanceToKnockout()" class="px-5 py-2 tekken-btn-red rounded text-xs font-rajdhani font-bold uppercase text-white shadow-neon-red">
+                            Zatwierdź i Generuj Drabinkę Pucharową
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Play-off Section (Baraże o Awans) -->
+                <div id="playoffsContainer" class="hidden space-y-4 bg-tekken-card border-2 border-tekken-red rounded-xl p-5 shadow-2xl">
+                    <div class="flex items-center gap-3 border-b border-tekken-cardBorder pb-2">
+                        <i data-lucide="swords" class="w-6 h-6 text-tekken-red animate-pulse"></i>
+                        <div>
+                            <h3 class="font-teko text-2xl text-tekken-red uppercase tracking-wider">⚡ Mecze Barażowe o Awans do Fazy Pucharowej</h3>
+                            <p class="text-xs text-gray-400">Rozstrzygnięcie remisów punktowych/bilansowych z 3. miejsc decydujących o wejściu do drabinki.</p>
+                        </div>
+                    </div>
+                    <div id="playoffMatchesList" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+                </div>
+
+                <!-- GRUPY W 3 KOLUMNACH BEZ SCROLLBARÓW -->
+                <div id="groupsContainer" class="grid grid-cols-1 md:grid-cols-3 gap-6"></div>
+
+                <!-- 3rd Place Aggregate Table (Tabela 3. Miejsc) -->
+                <div id="thirdPlaceTableContainer" class="hidden space-y-3 bg-tekken-card border border-tekken-gold/40 rounded-xl p-5 shadow-xl">
+                    <div class="flex justify-between items-center border-b border-tekken-cardBorder pb-2">
+                        <h3 class="font-teko text-2xl text-tekken-gold uppercase tracking-wider flex items-center gap-2">
+                            <i data-lucide="award" class="w-5 h-5"></i> Zbiorcza Tabela 3. Miejsc (Ranking Awansu)
+                        </h3>
+                        <span id="thirdPlaceStatusBadge" class="text-xs font-bold px-2.5 py-1 rounded bg-tekken-gold/20 text-tekken-gold border border-tekken-gold/40"></span>
+                    </div>
+                    <div id="thirdPlaceTableBody" class="overflow-x-auto"></div>
+                </div>
+            </div>
+
+            <!-- TAB 3: KNOCKOUT STAGE -->
+            <div id="sec-knockout" class="hidden space-y-6">
+                <div class="flex justify-between items-center flex-wrap gap-3">
+                    <h2 class="font-teko text-3xl text-white uppercase tracking-wider">Faza Pucharowa</h2>
+                    <div class="flex gap-2">
+                        <button onclick="openManualBracketModal()" class="px-3 py-1.5 tekken-btn-gold rounded text-xs font-bold uppercase">
+                            Ręczny Podział 1. Rundy
+                        </button>
+                        <button onclick="generateKnockoutBracket(false)" class="px-3 py-1.5 bg-gray-800 hover:bg-gray-700 border border-gray-600 rounded text-xs font-bold uppercase text-gray-300">
+                            Przegeneruj Drabinkę
+                        </button>
+                    </div>
+                </div>
+
+                <div class="bg-tekken-card border border-tekken-cardBorder rounded-xl p-4 shadow-lg space-y-3">
+                    <div class="font-teko text-xl text-tekken-gold uppercase">Ustawienia długości serii</div>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <label class="text-xs font-bold text-gray-400 uppercase">Półfinał — wygrane
+                            <input id="seriesSemiWins" type="number" min="1" max="10" value="2" onchange="saveSeriesSettings()" class="mt-1 w-full bg-tekken-bg border border-tekken-cardBorder rounded px-3 py-2 text-sm text-white">
+                        </label>
+                        <label class="text-xs font-bold text-gray-400 uppercase">Finał — wygrane
+                            <input id="seriesFinalWins" type="number" min="1" max="10" value="3" onchange="saveSeriesSettings()" class="mt-1 w-full bg-tekken-bg border border-tekken-cardBorder rounded px-3 py-2 text-sm text-white">
+                        </label>
+                        <label class="text-xs font-bold text-gray-400 uppercase">Mecz o 3. miejsce — wygrane
+                            <input id="seriesThirdWins" type="number" min="1" max="10" value="3" onchange="saveSeriesSettings()" class="mt-1 w-full bg-tekken-bg border border-tekken-cardBorder rounded px-3 py-2 text-sm text-white">
+                        </label>
+                    </div>
+                    <p class="text-[10px] text-gray-500">Maksymalna liczba pojedynków wynosi 2 × wymagane zwycięstwa − 1. Wybór postaci jest opcjonalny: można grać tą samą postacią w całej serii albo zmieniać ją pomiędzy pojedynkami.</p>
+                </div>
+                <div id="bracketTree" class="flex flex-col lg:flex-row gap-6 overflow-x-auto pb-4"></div>
+            </div>
+
+            <!-- TAB 4: ORGANIZER LIVE PRESENTATION VIEW TAB -->
+            <div id="sec-live" class="hidden space-y-6">
+                <!-- Collapsible Header Bar -->
+                <div class="live-preview-header bg-tekken-card border border-tekken-cyan/50 rounded-xl p-4 flex flex-wrap justify-between items-center gap-4 shadow-2xl">
+                    <div class="flex items-center gap-3">
+                        <i data-lucide="tv" class="w-6 h-6 text-tekken-cyan"></i>
+                        <div>
+                            <h2 class="font-teko text-3xl text-white uppercase leading-none">Prezentacja Na Żywo (Widok Ekranowy)</h2>
+                            <p class="text-xs text-gray-400">Widok przygotowany do wyświetlania na drugim monitorze lub telebimie.</p>
+                        </div>
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                        <button id="btnStartLivePresentation" onclick="toggleLiveAutoScroll()" class="px-4 py-2 tekken-btn-cyan text-black font-bold text-xs uppercase rounded transition">
+                            <i data-lucide="play" class="w-4 h-4 inline mr-1"></i> Rozpocznij prezentację
+                        </button>
+                        <button onclick="toggleLivePresentationMenu()" class="px-4 py-2 bg-tekken-cyan/20 border border-tekken-cyan text-tekken-cyan hover:bg-tekken-cyan hover:text-black font-bold text-xs uppercase rounded transition">
+                            <i data-lucide="sliders" class="w-4 h-4 inline mr-1"></i> <span id="lblLiveMenuToggle">Ukryj Menu Wyboru</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Customization Menu Options -->
+                <div id="livePresentationMenu" class="live-settings-panel space-y-4 font-rajdhani">
+                    <div class="live-settings-header">
+                        <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 rounded-xl bg-tekken-cyan/10 border border-tekken-cyan/30 flex items-center justify-center text-xl">⚙️</div>
+                            <div class="space-y-1">
+                                <div class="live-settings-kicker">Live display • ustawienia ekranu</div>
+                                <div class="live-settings-title">Co ma być wyświetlane?</div>
+                            </div>
+                        </div>
+                        <span class="text-[9px] font-black tracking-widest text-tekken-cyan border border-tekken-cyan/40 bg-tekken-cyan/10 rounded-full px-3 py-1">KONFIGURACJA</span>
+                    </div>
+                    <div class="live-settings-grid">
+                        <label class="live-setting-option">
+                            <span class="live-setting-icon">🏆</span><span class="live-setting-copy"><strong>Podium turnieju</strong><small>Najlepsza trójka zawodników</small></span>
+                            <input type="checkbox" id="chkLivePodium" checked onchange="updateLivePresentationView()">
+                        </label>
+                        <label class="live-setting-option">
+                            <span class="live-setting-icon">🌳</span><span class="live-setting-copy"><strong>Drabinka pucharowa</strong><small>Mecze i ścieżki awansu</small></span>
+                            <input type="checkbox" id="chkLiveKnockout" checked onchange="updateLivePresentationView()">
+                        </label>
+                        <label class="live-setting-option">
+                            <span class="live-setting-icon">⚔️</span><span class="live-setting-copy"><strong>Grupy i mecze</strong><small>Tabele oraz wszystkie wyniki</small></span>
+                            <input type="checkbox" id="chkLiveGroups" checked onchange="updateLivePresentationView()">
+                        </label>
+                        <label class="live-setting-option">
+                            <span class="live-setting-icon">🔥</span><span class="live-setting-copy"><strong>Mecze barażowe</strong><small>Spotkania decydujące o awansie</small></span>
+                            <input type="checkbox" id="chkLivePlayoffs" checked onchange="updateLivePresentationView()">
+                        </label>
+                        <label class="live-setting-option">
+                            <span class="live-setting-icon">🥉</span><span class="live-setting-copy"><strong>Tabela 3. miejsc</strong><small>Ranking zawodników z trzecich miejsc</small></span>
+                            <input type="checkbox" id="chkLiveThirdPlace" checked onchange="updateLivePresentationView()">
+                        </label>
+                    </div>
+                    <div class="live-settings-footer">
+                        <label class="live-speed-field">
+                            <span>Prędkość przewijania</span>
+                            <select id="liveScrollSpeed" onchange="updateLiveScrollSpeed()">
+                                <option value="1">Bardzo wolno</option>
+                                <option value="2" selected>Wolno</option>
+                                <option value="3">Normalnie</option>
+                                <option value="5">Szybko</option>
+                                <option value="8">Bardzo szybko</option>
+                            </select>
+                        </label>
+                        <div class="live-settings-actions">
+                            <button onclick="toggleLiveAutoScroll()" class="bg-emerald-700 hover:bg-emerald-600 text-white">▶ Start / pauza</button>
+                            <button onclick="stopLivePresentation()" class="bg-rose-800 hover:bg-rose-700 text-white">✕ Wyjdź z prezentacji</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Live Presentation Render Area -->
+                <div id="liveTabContent" class="space-y-8 bg-tekken-bg p-6 rounded-xl border border-tekken-cardBorder"></div>
+            </div>
+
+        </div>
+    </main>
+
+    <!-- Menu kontekstowe prezentacji - widoczne w trybie prezentacji -->
+    <div id="livePresentationFloatingControls" class="hidden fixed top-3 right-4 z-[110]">
+        <button type="button" onclick="toggleLiveFloatingMenu()" class="w-11 h-11 rounded-xl bg-tekken-card/95 border border-tekken-cyan text-tekken-cyan shadow-2xl flex items-center justify-center hover:bg-tekken-cyan hover:text-black transition" title="Ustawienia prezentacji">
+            <i data-lucide="settings-2" class="w-5 h-5"></i>
+        </button>
+    </div>
+
+    <!-- Modal: Admin Auth -->
+    <div id="adminAuthModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+        <div class="bg-tekken-card border border-tekken-red rounded-xl p-6 max-w-md w-full shadow-2xl space-y-4">
+            <h3 class="font-teko text-3xl text-white uppercase tracking-wider text-center border-b border-tekken-cardBorder pb-2">
+                Logowanie Organizatora
+            </h3>
+            <div id="adminLoginError" role="alert" aria-live="assertive" class="hidden max-h-56 overflow-y-auto rounded-lg border border-rose-500 bg-rose-950/95 p-3 text-left text-xs leading-relaxed text-rose-100 shadow-xl"></div>
+            <form onsubmit="handleAdminLogin(event)" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-bold text-gray-400 uppercase mb-1">E-mail Administratora</label>
+                    <input type="email" id="adminLoginUser" required autocomplete="off" placeholder="admin@example.com" class="w-full bg-tekken-bg border border-tekken-cardBorder rounded px-3 py-2 text-sm text-white focus:outline-none focus:border-tekken-red">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-gray-400 uppercase mb-1">Hasło Administratora</label>
+                    <input type="password" id="adminLoginPass" required autocomplete="off" class="w-full bg-tekken-bg border border-tekken-cardBorder rounded px-3 py-2 text-sm text-white focus:outline-none focus:border-tekken-red">
+                </div>
+                <div class="flex gap-2 pt-2">
+                    <button type="button" onclick="closeAdminAuthModal()" class="w-1/2 py-2 bg-gray-800 hover:bg-gray-700 rounded text-xs font-bold text-gray-300 uppercase">
+                        Anuluj
+                    </button>
+                    <button type="submit" class="w-1/2 py-2 tekken-btn-red rounded text-xs font-bold text-white uppercase shadow-neon-red">
+                        Zaloguj się
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal: Manual First Round Knockout Pairing -->
+    <div id="manualBracketModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-4">
+        <div class="bg-tekken-card border border-tekken-gold rounded-xl p-6 max-w-2xl w-full shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+            <h3 class="font-teko text-3xl text-tekken-gold uppercase tracking-wider text-center border-b border-tekken-cardBorder pb-2">
+                Ręczne Rozpisanie 1. Rundy Fazy Pucharowej
+            </h3>
+            <p class="text-xs text-gray-300 text-center">Organizator może dowolnie ustalić pary zawodników w pierwszej rundzie drabinki.</p>
+            <div id="manualPairingsContainer" class="space-y-3"></div>
+            <div class="flex justify-end gap-2 pt-3 border-t border-tekken-cardBorder">
+                <button onclick="closeManualBracketModal()" class="px-4 py-2 bg-gray-800 text-gray-300 text-xs font-bold uppercase rounded">Anuluj</button>
+                <button onclick="saveManualFirstRoundPairings()" class="px-6 py-2 tekken-btn-gold text-black font-bold text-xs uppercase rounded">Zapisz Ustawienie Par</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Match Score Input -->
+    <div id="matchModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-4">
+        <div class="bg-tekken-card border border-tekken-cardBorder rounded-xl p-6 max-w-lg w-full shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+            <div class="flex justify-between items-center border-b border-tekken-cardBorder pb-2">
+                <h3 id="modalTitle" class="font-teko text-2xl text-tekken-cyan uppercase tracking-wider">Edycja Wyniku Meczu</h3>
+                <button type="button" onclick="closeMatchModal()" class="text-gray-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+
+            <div id="modalFormatInfo" class="text-xs text-tekken-gold font-bold uppercase text-center bg-tekken-bg py-1 border border-tekken-cardBorder rounded"></div>
+
+            <!-- Single Match Score Form -->
+            <div id="singleMatchContainer" class="space-y-4">
+                <div class="grid grid-cols-2 gap-4 items-center">
+                    <div class="space-y-2 text-center">
+                        <span id="modalP1Name" class="font-bold text-white text-base block truncate"></span>
+                        <input type="number" id="modalP1Score" min="0" max="4" value="0" class="w-20 mx-auto text-center font-teko text-4xl bg-tekken-bg border border-tekken-red rounded py-1 text-white font-bold focus:outline-none">
+                        <div>
+                            <label class="block text-[10px] text-gray-400 font-bold uppercase">Postać P1:</label>
+                            <select id="modalP1Char" class="w-full bg-tekken-bg border border-tekken-cardBorder rounded text-xs px-2 py-1 text-white"></select>
+                        </div>
+                    </div>
+
+                    <div class="space-y-2 text-center">
+                        <span id="modalP2Name" class="font-bold text-white text-base block truncate"></span>
+                        <input type="number" id="modalP2Score" min="0" max="4" value="0" class="w-20 mx-auto text-center font-teko text-4xl bg-tekken-bg border border-tekken-cyan rounded py-1 text-white font-bold focus:outline-none">
+                        <div>
+                            <label class="block text-[10px] text-gray-400 font-bold uppercase">Postać P2:</label>
+                            <select id="modalP2Char" class="w-full bg-tekken-bg border border-tekken-cardBorder rounded text-xs px-2 py-1 text-white"></select>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Multi-Game Series Container -->
+            <div id="seriesMatchesContainer" class="hidden space-y-3">
+                <div class="flex justify-between items-center text-xs font-bold border-b border-tekken-cardBorder pb-2">
+                    <span id="seriesP1Name" class="text-tekken-red"></span>
+                    <span class="text-tekken-gold">Wynik Serii: <span id="seriesScoreP1">0</span> - <span id="seriesScoreP2">0</span></span>
+                    <span id="seriesP2Name" class="text-tekken-cyan"></span>
+                </div>
+                <div class="grid grid-cols-2 gap-3 bg-tekken-darkBlue/60 border border-tekken-cardBorder rounded-lg p-3">
+                    <label class="text-[10px] text-tekken-red font-bold uppercase">Domyślna postać P1 — opcjonalnie
+                        <select id="seriesP1CharacterSelect" onchange="updateSeriesSharedCharacter('p1', this.value)" class="mt-1 w-full bg-tekken-bg border border-tekken-cardBorder rounded px-2 py-2 text-xs text-white"></select>
+                    </label>
+                    <label class="text-[10px] text-tekken-cyan font-bold uppercase">Domyślna postać P2 — opcjonalnie
+                        <select id="seriesP2CharacterSelect" onchange="updateSeriesSharedCharacter('p2', this.value)" class="mt-1 w-full bg-tekken-bg border border-tekken-cardBorder rounded px-2 py-2 text-xs text-white"></select>
+                    </label>
+                </div>
+                <p class="text-[10px] text-gray-400">Możesz ustawić postać domyślną dla całej serii albo wybrać ją osobno przy każdym pojedynku. Zmiana postaci nie jest wymagana.</p>
+                <div id="seriesGamesList" class="space-y-2"></div>
+            </div>
+
+            <!-- Submissions Status Box -->
+            <div id="modalSubmissionsStatusBox" class="bg-tekken-bg border border-tekken-cardBorder rounded p-3 text-xs space-y-1">
+                <div class="font-bold text-gray-400 uppercase">Wyniki zgłoszone przez graczy z telefonów:</div>
+                <div id="modalP1SubText" class="text-gray-300"></div>
+                <div id="modalP2SubText" class="text-gray-300"></div>
+            </div>
+
+            <div class="flex justify-end gap-2 pt-2 border-t border-tekken-cardBorder">
+                <button type="button" onclick="closeMatchModal()" class="px-4 py-2 bg-gray-800 hover:bg-gray-700 rounded text-xs font-bold text-gray-300 uppercase">
+                    Anuluj
+                </button>
+                <button type="button" onclick="saveMatchScore()" class="px-6 py-2 tekken-btn-red rounded text-xs font-bold text-white uppercase shadow-neon-red">
+                    Zapisz Wynik Meczu
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Player Submit Match Form -->
+    <div id="playerSubmitModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-4">
+        <div class="bg-tekken-card border border-tekken-cyan rounded-xl p-6 max-w-md w-full shadow-2xl space-y-4">
+            <h3 id="pModalMatchTitle" class="font-teko text-2xl text-tekken-cyan uppercase tracking-wider text-center border-b border-tekken-cardBorder pb-2">
+                Zgłoś Wynik Meczu
+            </h3>
+            
+            <form onsubmit="submitPlayerMatchResult(event)" class="space-y-4">
+                <div class="text-center text-xs font-bold text-tekken-gold bg-tekken-gold/10 p-2 rounded border border-tekken-gold/40">
+                    Zasada FT4: Jedna osoba musi mieć dokładnie 4 punkty, a druga mniej (0-3). Remis jest niedozwolony!
+                </div>
+
+                <div class="grid grid-cols-2 gap-4">
+                    <div class="text-center space-y-2">
+                        <span id="pModalMyName" class="text-xs font-bold text-tekken-cyan block truncate"></span>
+                        <input type="number" id="pModalMyScore" min="0" max="4" value="0" required class="w-16 mx-auto text-center font-teko text-3xl bg-tekken-bg border border-tekken-cyan rounded py-1 text-white font-bold">
+                    </div>
+                    <div class="text-center space-y-2">
+                        <span id="pModalOpponentName" class="text-xs font-bold text-gray-400 block truncate"></span>
+                        <input type="number" id="pModalOpponentScore" min="0" max="4" value="0" required class="w-16 mx-auto text-center font-teko text-3xl bg-tekken-bg border border-tekken-cardBorder rounded py-1 text-white font-bold">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-gray-400 uppercase mb-1">Postać, którą grałeś(aś):</label>
+                    <select id="pModalMyChar" required class="w-full bg-tekken-bg border border-tekken-cardBorder rounded px-3 py-2 text-xs text-white font-bold"></select>
+                </div>
+
+                <div class="flex gap-2 pt-2">
+                    <button type="button" onclick="closePlayerSubmitModal()" class="w-1/2 py-2 bg-gray-800 hover:bg-gray-700 rounded text-xs font-bold text-gray-300 uppercase">
+                        Anuluj
+                    </button>
+                    <button type="submit" class="w-1/2 py-2 tekken-btn-cyan rounded text-xs font-bold text-black uppercase shadow-neon-cyan">
+                        Prześlij Wynik
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MAIN JAVASCRIPT APPLICATION LOGIC -->
+    <script src="js/core.js"></script>
+    <script src="js/platform-data.js"></script>
+    <script src="js/archive.js"></script>
+    <script src="js/profiles.js"></script>
+    <script src="js/characters.js"></script>
+    <script src="js/integration.js"></script>
+</body>
+</html>
